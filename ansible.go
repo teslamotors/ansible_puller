@@ -17,6 +17,8 @@ import (
 )
 
 // Regex for parsing ansible run stats from stdout
+var timerFooterRegex = regexp.MustCompile(`^Playbook run took [0-9]+ days, [0-9]+ hours, [0-9]+ minutes, [0-9]+ seconds$`)
+
 var recapRegex = regexp.MustCompile(`(\S+)\s+:\s+ok=(\d+)\s+changed=(\d+)\s+unreachable=(\d+)\s+failed=(\d+)\s+skipped=(\d+)\s+rescued=(\d+)\s+ignored=(\d+)`)
 
 // AnsibleConfig is a collection of meta-information about an Ansible repository.
@@ -157,14 +159,29 @@ func parseAnsibleRunStats(ansibleOutput AnsibleRunOutput) (AnsibleRunOutput, err
 	}
 
 	// Unmarshal JSON output: if ANSIBLE_STDOUT_CALLBACK=json
-	err = json.Unmarshal([]byte(ansibleOutput.CommandOutput.Stdout), &ansibleOutput)
+	err = json.Unmarshal([]byte(withoutTimerFooter(ansibleOutput.CommandOutput.Stdout)), &ansibleOutput)
 	return ansibleOutput, errors.Wrap(err, "unable to parse JSON output")
+}
+
+// withoutTimerFooter removes the final summary emitted by ansible.posix.timer.
+// Other output remains subject to the parser's normal validation. Keep the
+// original command output intact for logs and callers.
+func withoutTimerFooter(output string) string {
+	lines := strings.Split(output, "\n")
+	last := len(lines) - 1
+	for last >= 0 && strings.TrimSpace(lines[last]) == "" {
+		last--
+	}
+	if last >= 0 && timerFooterRegex.MatchString(strings.TrimSpace(lines[last])) {
+		return strings.Join(lines[:last], "\n")
+	}
+	return output
 }
 
 // Parse PLAY RECAP from ansible run output: ANSIBLE_STDOUT_CALLBACK=default
 func parsePlayRecap(ansibleOutput AnsibleRunOutput) (AnsibleRunOutput, error) {
 
-	lines := strings.Split(ansibleOutput.CommandOutput.Stdout, "\n")
+	lines := strings.Split(withoutTimerFooter(ansibleOutput.CommandOutput.Stdout), "\n")
 
 	recapFound := false
 	ansibleOutput.Stats = make(map[string]AnsibleNodeStatus)

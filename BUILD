@@ -82,6 +82,7 @@ go_test(
     embed = [":ansible_puller_lib"],
     deps = [
         "@com_github_google_go_cmp//cmp",
+        "@com_github_spf13_viper//:viper",
         "@com_github_stretchr_testify//assert",
         "@com_github_stretchr_testify//suite",
     ],
