@@ -195,7 +195,9 @@ func getAnsibleRepository(runDir string) error {
 	} else if s3Obj != "" {
 		downloader, createError := createS3Downloader(s3ConnectionRegion)
 		if createError != nil {
-			return errors.Wrap(err, "unable to pull Ansible repo")
+			// Wrap createError, not err: err is still nil here, so wrapping it returned a nil
+			// error and the caller carried on as if the repository had been pulled.
+			return errors.Wrap(createError, "unable to pull Ansible repo")
 		}
 		err = idempotentFileDownload(downloader, s3Obj, checksumURL, localCacheFile)
 	}
